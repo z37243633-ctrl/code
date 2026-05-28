@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台股空頭趨勢量化觀測面板</title>
+    <style>
+        :root {
+            --bg-main: #0f172a;
+            --bg-card: #1e293b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent-danger: #ef4444;
+            --accent-warning: #f59e0b;
+            --accent-success: #10b981;
+            --border: #334155;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background-color: var(--bg-main); color: var(--text-main); padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .container { width: 100%; max-width: 1200px; background: var(--bg-card); border-radius: 16px; border: 1px solid var(--border); padding: 24px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3); }
+        header { margin-bottom: 24px; border-bottom: 1px solid var(--border); padding-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
+        header h1 { font-size: 24px; font-weight: 700; background: linear-gradient(to right, #f43f5e, #ef4444); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .subtitle { font-size: 14px; color: var(--text-muted); margin-top: 4px; }
+        .preset-buttons { display: flex; gap: 12px; }
+        .btn { background: #273549; color: var(--text-main); border: 1px solid var(--border); padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 500; transition: all 0.2s; }
+        .btn:hover { background: #334155; }
+        .btn-danger-light { border-color: rgba(239, 68, 68, 0.4); }
+        .btn-danger-light:hover { background: rgba(239, 68, 68, 0.2); border-color: var(--accent-danger); }
+        .btn-success-light { border-color: rgba(16, 185, 129, 0.4); }
+        .btn-success-light:hover { background: rgba(16, 185, 129, 0.2); border-color: var(--accent-success); }
+        .main-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        @media (max-width: 768px) { .main-layout { grid-template-columns: 1fr; } }
+        .panel-left, .panel-right { display: flex; flex-direction: column; gap: 20px; }
+        .section-title { font-size: 16px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group.full-width { grid-column: span 2; }
+        label { font-size: 13px; color: var(--text-muted); }
+        input[type="number"] { background: #0f172a; border: 1px solid var(--border); color: var(--text-main); padding: 10px 12px; border-radius: 8px; font-size: 15px; width: 100%; }
+        .gauge-container { background: #0f172a; border-radius: 12px; padding: 24px; text-align: center; border: 1px solid var(--border); }
+        .gauge-score { font-size: 64px; font-weight: 800; line-height: 1; margin-bottom: 4px; }
+        .gauge-label { font-size: 14px; color: var(--text-muted); font-weight: 500; }
+        .status-badge { display: inline-block; margin-top: 12px; padding: 6px 16px; border-radius: 20px; font-size: 14px; font-weight: 600; }
+        .status-danger { background: rgba(239, 68, 68, 0.2); color: var(--accent-danger); border: 1px solid var(--accent-danger); }
+        .status-warning { background: rgba(245, 158, 11, 0.2); color: var(--accent-warning); border: 1px solid var(--accent-warning); }
+        .status-success { background: rgba(16, 185, 129, 0.2); color: var(--accent-success); border: 1px solid var(--accent-success); }
+        .diagnosis-box { background: #0f172a; border-left: 4px solid var(--border); padding: 16px; border-radius: 0 12px 12px 0; font-size: 14px; line-height: 1.6; }
+        .diagnosis-box.danger { border-left-color: var(--accent-danger); }
+        .diagnosis-box.warning { border-left-color: var(--accent-warning); }
+        .diagnosis-box.success { border-left-color: var(--accent-success); }
+        .crit-list { display: flex; flex-direction: column; gap: 10px; }
+        .crit-item { display: flex; align-items: center; justify-content: space-between; background: #1e293b; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--border); font-size: 14px; }
+        .crit-item.active { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.05); }
+        .crit-status { font-weight: 600; font-size: 12px; padding: 2px 8px; border-radius: 4px; }
+        .crit-status.triggered { background: rgba(239, 68, 68, 0.2); color: var(--accent-danger); }
+        .crit-status.safe { background: rgba(16, 185, 129, 0.2); color: var(--accent-success); }
+        .footer-note { text-align: center; margin-top: 24px; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 16px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <div>
+            <h1>台股空頭趨勢量化觀測面板</h1>
+            <div class="subtitle">即時動態決策系統</div>
+        </div>
+        <div class="preset-buttons">
+            <button class="btn btn-success-light" onclick="loadPreset('bull')">情境 A：多頭修正</button>
+            <button class="btn btn-danger-light" onclick="loadPreset('bear')">情境 B：強烈空頭確立</button>
+        </div>
+    </header>
+    <div class="main-layout">
+        <div class="panel-left">
+            <div>
+                <div class="section-title">市場價格參數微調</div>
+                <div class="form-grid">
+                    <div class="form-group"><label>當前股價 / 大盤指數</label><input type="number" id="price" value="21200" oninput="calculateRisk()"></div>
+                    <div class="form-group"><label>今日漲跌點數</label><input type="number" id="change" value="-150" oninput="calculateRisk()"></div>
+                    <div class="form-group"><label>5日均線 (5MA)</label><input type="number" id="ma5" value="21400" oninput="calculateRisk()"></div>
+                    <div class="form-group"><label>20日均線 (20MA)</label><input type="number" id="ma20" value="21600" oninput="calculateRisk()"></div>
+                    <div class="form-group full-width"><label>60日均線 (季線生命線 / MA60)</label><input type="number" id="ma60" value="21800" oninput="calculateRisk()"></div>
+                </div>
+            </div>
+            <div>
+                <div class="section-title">量能動態參數</div>
+                <div class="form-grid">
+                    <div class="form-group"><label>今日成交量 (億)</label><input type="number" id="volume" value="4200" oninput="calculateRisk()"></div>
+                    <div class="form-group"><label>5日平均成交量 (億)</label><input type="number" id="volMa5" value="3800" oninput="calculateRisk()"></div>
+                </div>
+            </div>
+        </div>
+        <div class="panel-right">
+            <div>
+                <div class="section-title">即時量化評估</div>
+                <div class="gauge-container">
+                    <div class="gauge-score" id="gaugeScore">0%</div>
+                    <div class="gauge-label">空頭趨勢加權權重</div>
+                    <div id="statusBadge" class="status-badge">未達門檻</div>
+                </div>
+            </div>
+            <div>
+                <div class="section-title">技術指標觸發矩陣</div>
+                <div class="crit-list">
+                    <div class="crit-item" id="critMa"><span>均線空頭排列 (5MA &lt; 20MA &lt; 60MA)</span><span class="crit-status" id="statusMa">安全</span></div>
+                    <div class="crit-item" id="critBelow"><span>價格跌破季線 (當前價 &lt; 60MA)</span><span class="crit-status" id="statusBelow">安全</span></div>
+                    <div class="crit-item" id="critVol"><span>短線量增價跌 (今日下跌 且 今日量 &gt; 5日均量)</span><span class="crit-status" id="statusVol">安全</span></div>
+                </div>
+            </div>
+            <div>
+                <div class="section-title">量化趨勢診斷報告</div>
+                <div class="diagnosis-box" id="diagnosisBox">載入中...</div>
+            </div>
+        </div>
+    </div>
+    <div class="footer-note">本系統基於客觀數理結構設計，不帶主觀情感偏誤。</div>
+</div>
+<script>
+    const presets = {
+        bull: { price: 22100, change: -50, ma5: 22300, ma20: 21900, ma60: 21500, volume: 3200, volMa5: 3500 },
+        bear: { price: 21200, change: -180, ma5: 21400, ma20: 21600, ma60: 21800, volume: 4500, volMa5: 3800 }
+    };
+    function loadPreset(key) {
+        const data = presets[key];
+        document.getElementById('price').value = data.price;
+        document.getElementById('change').value = data.change;
+        document.getElementById('ma5').value = data.ma5;
+        document.getElementById('ma20').value = data.ma20;
+        document.getElementById('ma60').value = data.ma60;
+        document.getElementById('volume').value = data.volume;
+        document.getElementById('volMa5').value = data.volMa5;
+        calculateRisk();
+    }
+    function calculateRisk() {
+        const price = parseFloat(document.getElementById('price').value) || 0;
+        const change = parseFloat(document.getElementById('change').value) || 0;
+        const ma5 = parseFloat(document.getElementById('ma5').value) || 0;
+        const ma20 = parseFloat(document.getElementById('ma20').value) || 0;
+        const ma60 = parseFloat(document.getElementById('ma60').value) || 0;
+        const volume = parseFloat(document.getElementById('volume').value) || 0;
+        const volMa5 = parseFloat(document.getElementById('volMa5').value) || 0;
+        let score = 0;
+        const isMaOrder = (ma5 < ma20) && (ma20 < ma60); if (isMaOrder) score += 40; updateCrit('critMa', 'statusMa', isMaOrder);
+        const isBelow60 = price < ma60; if (isBelow60) score += 40; updateCrit('critBelow', 'statusBelow', isBelow60);
+        const isVolPrice = (change < 0) && (volume > volMa5); if (isVolPrice) score += 20; updateCrit('critVol', 'statusVol', isVolPrice);
+        const scoreEl = document.getElementById('gaugeScore'); scoreEl.innerText = score + '%';
+        const badge = document.getElementById('statusBadge'); const diag = document.getElementById('diagnosisBox');
+        badge.className = 'status-badge'; diag.className = 'diagnosis-box';
+        if (score >= 80) {
+            scoreEl.style.color = 'var(--accent-danger)'; badge.innerText = '強烈空頭趨勢 🚨'; badge.classList.add('status-danger'); diag.classList.add('danger');
+            diag.innerHTML = '<strong>【系統結論：全面崩盤架構】</strong><br>各項長、中、短期量化數據指標皆顯示空方已全面取得主導權。市場結構嚴重受損，多頭無一處防線守成。此時任何盲目攤平、逆勢做多都將面臨極高機率的資產淨值回撤，請務必嚴格執行風險控管，保留現金避險。';
+        } else if (score >= 40) {
+            scoreEl.style.color = 'var(--accent-warning)'; badge.innerText = '趨勢轉弱偏空 ⚠️'; badge.classList.add('status-warning'); diag.classList.add('warning');
+            diag.innerHTML = '<strong>【系統結論：防線鬆動修正】</strong><br>中長期趨勢架構或短期量價已經開始出現異常鬆動。雖然還沒引發全面性的系統崩盤，但多頭防線正在被蠶食。市場不確定性顯著增加，多頭持股應保持高度警惕，緊盯季線防守狀況。';
+        } else {
+            scoreEl.style.color = 'var(--accent-success)'; badge.innerText = '架構安全正常 ✅'; badge.classList.add('status-success'); diag.classList.add('success');
+            diag.innerHTML = '<strong>【系統結論：多頭架構未變】</strong><br>當前量化指標未達空頭危險臨界點。目前的價格回檔或震盪，在統計學上屬於健全多頭市場的常態性拉回。整體趨勢依然受到中長期均線的強力支撐，無須過度恐慌。';
+        }
+    }
+    function updateCrit(itemId, statusId, isTriggered) {
+        const item = document.getElementById(itemId); const status = document.getElementById(statusId);
+        if (isTriggered) { item.classList.add('active'); status.innerText = '已觸發'; status.className = 'crit-status triggered'; }
+        else { item.classList.remove('active'); status.innerText = '未觸發'; status.className = 'crit-status safe'; }
+    }
+    calculateRisk();
+</script>
+</body>
+</html>
